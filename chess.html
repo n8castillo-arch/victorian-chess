@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Victorian Chess</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{min-height:100vh;background:#1a0f0a;font-family:'Georgia',serif;display:flex;flex-direction:column;align-items:center;padding:16px;color:#e8d5a3}
+h1{font-size:1.9rem;color:#c9a227;letter-spacing:.1em;margin-bottom:2px}
+.subtitle{font-size:.8rem;color:#7a6030;font-style:italic;margin-bottom:14px}
+.controls{display:flex;gap:8px;align-items:center;margin-bottom:12px;flex-wrap:wrap;justify-content:center}
+.btn{padding:7px 16px;border:1.5px solid #7a5018;background:#200e04;color:#c9a227;cursor:pointer;font-family:'Georgia',serif;font-size:.85rem;border-radius:3px;transition:all .15s}
+.btn:hover{background:#3a1e08}
+.btn.active{background:#4a2808;border-color:#c9a227}
+select{padding:7px 10px;border:1.5px solid #7a5018;background:#200e04;color:#c9a227;font-family:'Georgia',serif;font-size:.85rem;border-radius:3px;cursor:pointer}
+.game-area{display:flex;flex-direction:column;align-items:center;gap:6px}
+.cap-strip{display:flex;flex-wrap:wrap;gap:3px;min-height:24px;width:584px;padding:2px 4px;background:rgba(0,0,0,.2);border-radius:3px}
+.cap-label{font-size:.6rem;color:#6a5020;align-self:center;white-space:nowrap;margin-right:4px}
+.cap-piece{font-size:.62rem;padding:1px 4px;border-radius:2px;white-space:nowrap}
+.cap-piece.w{background:rgba(255,240,180,.12);color:#c9a030;border:1px solid #4a3008}
+.cap-piece.b{background:rgba(80,0,30,.3);color:#d05070;border:1px solid #6a1025}
+.board-row{display:flex;align-items:center}
+.rank-col{display:flex;flex-direction:column}
+.rank-lbl{height:73px;width:18px;display:flex;align-items:center;justify-content:center;font-size:.65rem;color:#7a6030}
+.board{display:grid;grid-template-columns:repeat(8,73px);grid-template-rows:repeat(8,73px);border:3px solid #4a2808;box-shadow:0 8px 40px rgba(0,0,0,.7)}
+.file-row{display:flex;margin-left:18px}
+.file-lbl{width:73px;text-align:center;font-size:.65rem;color:#7a6030;padding-top:3px}
+.cell{width:73px;height:73px;display:flex;align-items:center;justify-content:center;cursor:pointer;position:relative}
+.cell.lt{background:#f0d9b5}
+.cell.dk{background:#b58863}
+.cell.sel{background:#f6f669!important}
+.cell.lm-empty::after{content:'';position:absolute;width:25px;height:25px;background:rgba(20,85,30,.5);border-radius:50%;pointer-events:none}
+.cell.lm-cap::after{content:'';position:absolute;inset:0;border-radius:50%;box-shadow:inset 0 0 0 4px rgba(20,100,40,.65);pointer-events:none}
+.cell.last-a{background:#cdd26f!important}
+.cell.last-b{background:#aaa23a!important}
+.cell.in-chk{background:rgba(200,30,30,.65)!important}
+.piece{width:68px;height:68px;border-radius:4px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:3px;pointer-events:none;user-select:none}
+.piece.w{background:linear-gradient(135deg,#fff8e0,#edd878);border:1.5px solid #8b6010;color:#1e0e00;box-shadow:0 2px 5px rgba(0,0,0,.35)}
+.piece.b{background:linear-gradient(135deg,#1a0822,#350a18);border:1.5px solid #8b0e20;color:#f0c090;box-shadow:0 2px 5px rgba(0,0,0,.6)}
+.pname{font-size:8.5px;font-weight:bold;text-align:center;line-height:1.25;max-width:64px}
+.prole{font-size:7px;text-align:center;margin-top:1px;opacity:.6}
+.piece.w .prole{color:#5a3000}
+.piece.b .prole{color:#c08050}
+.status{font-size:.95rem;color:#c9a227;text-align:center;min-height:1.5em;font-style:italic;margin-top:4px}
+.status.chk{color:#ff5030;font-style:normal;font-weight:bold}
+.status.over{color:#ff7030;font-style:normal;font-weight:bold;font-size:1.1rem}
+.status.thinking{color:#6a5020}
+/* Promotion modal */
+#promo-modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:50;align-items:center;justify-content:center}
+#promo-modal.show{display:flex}
+.promo-box{background:#250d04;border:2px solid #c9a227;border-radius:8px;padding:24px;text-align:center}
+.promo-box h3{color:#c9a227;margin-bottom:14px;font-size:1rem}
+.promo-box .promo-choices{display:flex;gap:10px;justify-content:center}
+.promo-btn{padding:10px 18px;border:1.5px solid #8a6020;background:#1a0a02;color:#c9a227;cursor:pointer;font-family:'Georgia',serif;font-size:.9rem;border-radius:4px}
+.promo-btn:hover{background:#3a1e08}
+/* Tooltip */
+#tip{position:fixed;background:rgba(15,8,2,.95);border:1px solid #7a5018;padding:5px 9px;border-radius:4px;font-size:.72rem;color:#e8d5a3;pointer-events:none;display:none;z-index:100;white-space:nowrap}
+</style>
+</head>
+<body>
+<h1>♟ Victorian Chess</h1>
+<p class="subtitle">Characters from 1800s English Literature — Heroes vs Villains</p>
+
+<div class="controls">
+  <button class="btn active" id="btn2p" onclick="setMode('2p')">2 Player</button>
+  <button class="btn" id="btnComp" onclick="setMode('computer')">vs Computer</button>
+  <select id="diff" style="display:none" onchange="gs.difficulty=this.value">
+    <option value="easy">Easy</option>
+    <option value="medium" selected>Medium</option>
+    <option value="hard">Hard</option>
+  </select>
+  <button class="btn" onclick="newGame()">New Game</button>
+</div>
+
+<div class="game-area">
+  <div class="cap-strip" id="capW"><span class="cap-label">Villains taken:</span></div>
+  <div class="board-row">
+    <div class="rank-col" id="ranks"></div>
+    <div class="board" id="board"></div>
+  </div>
+  <div class="file-row" id="files"></div>
+  <div class="cap-strip" id="capB"><span class="cap-label">Heroes fallen:</span></div>
+  <div class="status" id="status">White's turn — Heroes advance!</div>
+</div>
+
+<div id="promo-modal">
+  <div class="promo-box">
+    <h3>Promote pawn to:</h3>
+    <div class="promo-choices">
+      <button class="promo-btn" onclick="choosePromo('Q')">Queen</button>
+      <button class="promo-btn" onclick="choosePromo('R')">Rook</button>
+      <button class="promo-btn" onclick="choosePromo('B')">Bishop</button>
+      <button class="promo-btn" onclick="choosePromo('N')">Knight</button>
+    </div>
+  </div>
+</div>
+<div id="tip"></div>
+
+<script>
+// ── PIECE VALUES & TABLES ──────────────────────────────────────
+const PV = {K:20000,Q:900,R:500,B:330,N:320,P:100};
+const PST = {
+  P:[[0,0,0,0,0,0,0,0],[50,50,50,50,50,50,50,50],[10,10,20,30,30,20,10,10],[5,5,10,25,25,10,5,5],[0,0,0,20,20,0,0,0],[5,-5,-10,0,0,-10,-5,5],[5,10,10,-20,-20,10,10,5],[0,0,0,0,0,0,0,0]],
+  N:[[-50,-40,-30,-30,-30,-30,-40,-50],[-40,-20,0,0,0,0,-20,-40],[-30,0,10,15,15,10,0,-30],[-30,5,15,20,20,15,5,-30],[-30,0,15,20,20,15,0,-30],[-30,5,10,15,15,10,5,-30],[-40,-20,0,5,5,0,-20,-40],[-50,-40,-30,-30,-30,-30,-40,-50]],
+  B:[[-20,-10,-10,-10,-10,-10,-10,-20],[-10,0,0,0,0,0,0,-10],[-10,0,5,10,10,5,0,-10],[-10,5,5,10,10,5,5,-10],[-10,0,10,10,10,10,0,-10],[-10,10,10,10,10,10,10,-10],[-10,5,0,0,0,0,5,-10],[-20,-10,-10,-10,-10,-10,-10,-20]],
+  R:[[0,0,0,0,0,0,0,0],[5,10,10,10,10,10,10,5],[-5,0,0,0,0,0,0,-5],[-5,0,0,0,0,0,0,-5],[-5,0,0,0,0,0,0,-5],[-5,0,0,0,0,0,0,-5],[-5,0,0,0,0,0,0,-5],[0,0,0,5,5,0,0,0]],
+  Q:[[-20,-10,-10,-5,-5,-10,-10,-20],[-10,0,0,0,0,0,0,-10],[-10,0,5,5,5,5,0,-10],[-5,0,5,5,5,5,0,-5],[0,0,5,5,5,5,0,-5],[-10,5,5,5,5,5,0,-10],[-10,0,5,0,0,0,0,-10],[-20,-10,-10,-5,-5,-10,-10,-20]],
+  K:[[-30,-40,-40,-50,-50,-40,-40,-30],[-30,-40,-40,-50,-50,-40,-40,-30],[-30,-40,-40,-50,-50,-40,-40,-30],[-30,-40,-40,-50,-50,-40,-40,-30],[-20,-30,-30,-40,-40,-30,-30,-20],[-10,-20,-20,-20,-20,-20,-20,-10],[20,20,0,0,0,0,20,20],[20,30,10,0,0,10,30,20]]
+};
+
+// ── INITIAL BOARD ──────────────────────────────────────────────
+function mkBoard() {
+  const b = Array.from({length:8}, ()=>Array(8).fill(null));
+  const bBack = [
+    {t:'R',c:'b',n:'Mr. Hyde',   r:'Rook'},
+    {t:'N',c:'b',n:'Fagin',      r:'Knight'},
+    {t:'B',c:'b',n:'Moriarty',   r:'Bishop'},
+    {t:'Q',c:'b',n:'Lady Audley',r:'Queen'},
+    {t:'K',c:'b',n:'Dracula',    r:'King'},
+    {t:'B',c:'b',n:'Dorian Gray',r:'Bishop'},
+    {t:'N',c:'b',n:'Heathcliff', r:'Knight'},
+    {t:'R',c:'b',n:'Bill Sikes', r:'Rook'},
+  ];
+  const bPawns=['Uriah Heep','Steerforth','Quilp','Drummle','Magwitch','L.J. Silver','Fosco','Varney'];
+  const wBack = [
+    {t:'R',c:'w',n:'Jane Eyre', r:'Rook'},
+    {t:'N',c:'w',n:'Oliver',    r:'Knight'},
+    {t:'B',c:'w',n:'Dr. Watson',r:'Bishop'},
+    {t:'Q',c:'w',n:'E. Bennet', r:'Queen'},
+    {t:'K',c:'w',n:'Mr. Darcy', r:'King'},
+    {t:'B',c:'w',n:'Pip',       r:'Bishop'},
+    {t:'N',c:'w',n:'Carton',    r:'Knight'},
+    {t:'R',c:'w',n:'Holmes',    r:'Rook'},
+  ];
+  const wPawns=['Tiny Tim','Sam Weller','Agnes','Anne Elliot','Mina Harker','Jim Hawkins','David C.','Estella'];
+  for (let c=0;c<8;c++) {
+    b[0][c]={...bBack[c], mv:false};
+    b[1][c]={t:'P',c:'b',n:bPawns[c],r:'Pawn',mv:false};
+    b[6][c]={t:'P',c:'w',n:wPawns[c],r:'Pawn',mv:false};
+    b[7][c]={...wBack[c], mv:false};
+  }
+  return b;
+}
+
+// ── CHESS ENGINE ───────────────────────────────────────────────
+function inB(r,c){return r>=0&&r<8&&c>=0&&c<8}
+
+function attacked(board, row, col, by) {
+  // Knights
+  for (const [dr,dc] of [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]]) {
+    const r=row+dr,c=col+dc;
+    if (inB(r,c)&&board[r][c]?.c===by&&board[r][c].t==='N') return true;
+  }
+  // Straight (R/Q)
+  for (const [dr,dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+    let r=row+dr,c=col+dc;
+    while(inB(r,c)){
+      if(board[r][c]){if(board[r][c].c===by&&(board[r][c].t==='R'||board[r][c].t==='Q'))return true;break;}
+      r+=dr;c+=dc;
+    }
+  }
+  // Diagonal (B/Q)
+  for (const [dr,dc] of [[-1,-1],[-1,1],[1,-1],[1,1]]) {
+    let r=row+dr,c=col+dc;
+    while(inB(r,c)){
+      if(board[r][c]){if(board[r][c].c===by&&(board[r][c].t==='B'||board[r][c].t==='Q'))return true;break;}
+      r+=dr;c+=dc;
+    }
+  }
+  // Pawns
+  const pr=by==='w'?row+1:row-1;
+  if(inB(pr,0)){for(const dc of[-1,1]){const c=col+dc;if(inB(pr,c)&&board[pr][c]?.c===by&&board[pr][c].t==='P')return true;}}
+  // King
+  for (const [dr,dc] of [[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]]) {
+    const r=row+dr,c=col+dc;
+    if(inB(r,c)&&board[r][c]?.c===by&&board[r][c].t==='K')return true;
+  }
+  return false;
+}
+
+function kingPos(board,color){
+  for(let r=0;r<8;r++)for(let c=0;c<8;c++)if(board[r][c]?.c===color&&board[r][c].t==='K')return[r,c];
+  return null;
+}
+
+function pseudoMoves(board, row, col, sv) {
+  const p=board[row][col]; if(!p)return[];
+  const {c:color,t:type}=p;
+  const opp=color==='w'?'b':'w';
+  const dir=color==='w'?-1:1;
+  const sr=color==='w'?6:1;
+  const mv=[];
+  const ok=(r,c)=>inB(r,c);
+  const emp=(r,c)=>ok(r,c)&&!board[r][c];
+  const foe=(r,c)=>ok(r,c)&&board[r][c]?.c===opp;
+  const go =(r,c)=>ok(r,c)&&(!board[r][c]||board[r][c].c===opp);
+
+  if(type==='P'){
+    if(emp(row+dir,col)){
+      mv.push([row+dir,col]);
+      if(row===sr&&emp(row+2*dir,col))mv.push([row+2*dir,col]);
+    }
+    for(const dc of[-1,1])if(foe(row+dir,col+dc))mv.push([row+dir,col+dc]);
+    if(sv.ep){const[er,ec]=sv.ep;if(row+dir===er&&Math.abs(col-ec)===1)mv.push([er,ec]);}
+  } else if(type==='N'){
+    for(const[dr,dc]of[[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]])if(go(row+dr,col+dc))mv.push([row+dr,col+dc]);
+  } else if(type==='B'){
+    for(const[dr,dc]of[[-1,-1],[-1,1],[1,-1],[1,1]]){let r=row+dr,c=col+dc;while(ok(r,c)){if(board[r][c]){if(foe(r,c))mv.push([r,c]);break;}mv.push([r,c]);r+=dr;c+=dc;}}
+  } else if(type==='R'){
+    for(const[dr,dc]of[[-1,0],[1,0],[0,-1],[0,1]]){let r=row+dr,c=col+dc;while(ok(r,c)){if(board[r][c]){if(foe(r,c))mv.push([r,c]);break;}mv.push([r,c]);r+=dr;c+=dc;}}
+  } else if(type==='Q'){
+    for(const[dr,dc]of[[-1,-1],[-1,1],[1,-1],[1,1],[-1,0],[1,0],[0,-1],[0,1]]){let r=row+dr,c=col+dc;while(ok(r,c)){if(board[r][c]){if(foe(r,c))mv.push([r,c]);break;}mv.push([r,c]);r+=dr;c+=dc;}}
+  } else if(type==='K'){
+    for(const[dr,dc]of[[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]])if(go(row+dr,col+dc))mv.push([row+dr,col+dc]);
+    const br=color==='w'?7:0;
+    if(row===br&&col===4){
+      const ks=color==='w'?sv.cas.wK:sv.cas.bK;
+      if(ks&&!board[br][5]&&!board[br][6]&&board[br][7]?.t==='R'&&board[br][7]?.c===color)mv.push([br,6]);
+      const qs=color==='w'?sv.cas.wQ:sv.cas.bQ;
+      if(qs&&!board[br][1]&&!board[br][2]&&!board[br][3]&&board[br][0]?.t==='R'&&board[br][0]?.c===color)mv.push([br,2]);
+    }
+  }
+  return mv;
+}
+
+function applyMv(board, fr, fc, tr, tc, sv, promo='Q') {
+  const nb=board.map(row=>row.map(cell=>cell?{...cell}:null));
+  const p={...nb[fr][fc],mv:true};
+  // En passant capture
+  if(p.t==='P'&&tc!==fc&&!nb[tr][tc])nb[fr][tc]=null;
+  // Castling: move rook
+  if(p.t==='K'&&Math.abs(tc-fc)===2){
+    const br=p.c==='w'?7:0;
+    if(tc===6){nb[br][5]={...nb[br][7],mv:true};nb[br][7]=null;}
+    else{nb[br][3]={...nb[br][0],mv:true};nb[br][0]=null;}
+  }
+  // Promotion
+  if(p.t==='P'){const pr=p.c==='w'?0:7;if(tr===pr){p.t=promo;p.r={Q:'Queen',R:'Rook',B:'Bishop',N:'Knight'}[promo];}}
+  nb[tr][tc]=p;nb[fr][fc]=null;
+  return nb;
+}
+
+function legalMoves(board, row, col, sv) {
+  const p=board[row][col]; if(!p)return[];
+  const opp=p.c==='w'?'b':'w';
+  const result=[];
+  for(const[tr,tc]of pseudoMoves(board,row,col,sv)){
+    // Castling: king can't be in check or pass through check
+    if(p.t==='K'&&Math.abs(tc-col)===2){
+      if(attacked(board,row,col,opp))continue;
+      if(attacked(board,row,tc>col?col+1:col-1,opp))continue;
+    }
+    const nb=applyMv(board,row,col,tr,tc,sv);
+    const kp=kingPos(nb,p.c);
+    if(kp&&!attacked(nb,kp[0],kp[1],opp))result.push([tr,tc]);
+  }
+  return result;
+}
+
+function allLegal(board, color, sv) {
+  const moves=[];
+  for(let r=0;r<8;r++)for(let c=0;c<8;c++)
+    if(board[r][c]?.c===color)for(const[tr,tc]of legalMoves(board,r,c,sv))moves.push([r,c,tr,tc]);
+  return moves;
+}
+
+function nextSV(board, sv, fr, fc, tr, tc) {
+  const p=board[fr][fc];
+  let ep=null;
+  if(p.t==='P'&&Math.abs(tr-fr)===2)ep=[(fr+tr)/2,tc];
+  const cas={...sv.cas};
+  if(p.t==='K'){if(p.c==='w'){cas.wK=false;cas.wQ=false;}else{cas.bK=false;cas.bQ=false;}}
+  if(p.t==='R'){if(fr===7&&fc===7)cas.wK=false;if(fr===7&&fc===0)cas.wQ=false;if(fr===0&&fc===7)cas.bK=false;if(fr===0&&fc===0)cas.bQ=false;}
+  // Rook captured
+  if(tr===7&&tc===7)cas.wK=false;if(tr===7&&tc===0)cas.wQ=false;if(tr===0&&tc===7)cas.bK=false;if(tr===0&&tc===0)cas.bQ=false;
+  return{ep,cas};
+}
+
+// ── AI ─────────────────────────────────────────────────────────
+function evalBoard(board) {
+  let s=0;
+  for(let r=0;r<8;r++)for(let c=0;c<8;c++){
+    const p=board[r][c];if(!p)continue;
+    const pr=p.c==='w'?r:7-r;
+    const v=(PV[p.t]||0)+(PST[p.t]?PST[p.t][pr][c]:0);
+    s+=p.c==='w'?v:-v;
+  }
+  return s;
+}
+
+function minimax(board, depth, alpha, beta, maxing, sv) {
+  const color=maxing?'w':'b', opp=maxing?'b':'w';
+  if(depth===0)return evalBoard(board);
+  const moves=allLegal(board,color,sv);
+  if(moves.length===0){const kp=kingPos(board,color);return(kp&&attacked(board,kp[0],kp[1],opp))?(maxing?-9999999:9999999):0;}
+  // Sort: captures first
+  moves.sort(([,, tr, tc])=>board[tr][tc]?-(PV[board[tr][tc].t]||0):0);
+  let best=maxing?-Infinity:Infinity;
+  for(const[fr,fc,tr,tc]of moves){
+    const nb=applyMv(board,fr,fc,tr,tc,sv);
+    const nsv=nextSV(board,sv,fr,fc,tr,tc);
+    const val=minimax(nb,depth-1,alpha,beta,!maxing,nsv);
+    if(maxing){best=Math.max(best,val);alpha=Math.max(alpha,val);}
+    else{best=Math.min(best,val);beta=Math.min(beta,val);}
+    if(beta<=alpha)break;
+  }
+  return best;
+}
+
+function bestMove(board, color, sv, diff) {
+  const moves=allLegal(board,color,sv);
+  if(!moves.length)return null;
+  if(diff==='easy'){return moves[Math.floor(Math.random()*moves.length)];}
+  const depth=diff==='hard'?3:2;
+  const maxing=color==='w';
+  moves.sort(([,, tr, tc])=>board[tr][tc]?-(PV[board[tr][tc].t]||0):0);
+  let bestVal=maxing?-Infinity:Infinity, bestM=moves[0];
+  for(const[fr,fc,tr,tc]of moves){
+    const nb=applyMv(board,fr,fc,tr,tc,sv);
+    const nsv=nextSV(board,sv,fr,fc,tr,tc);
+    const val=minimax(nb,depth-1,-Infinity,Infinity,!maxing,nsv);
+    if(maxing?val>bestVal:val<bestVal){bestVal=val;bestM=[fr,fc,tr,tc];}
+  }
+  return bestM;
+}
+
+// ── GAME STATE ─────────────────────────────────────────────────
+let gs = initGS();
+let pendingPromo = null;
+
+function initGS(mode='2p', diff='medium') {
+  return {
+    board: mkBoard(),
+    turn: 'w',
+    sv: {ep:null, cas:{wK:true,wQ:true,bK:true,bQ:true}},
+    over: null,   // null | 'checkmate' | 'stalemate'
+    winner: null,
+    sel: null,
+    lm: [],
+    capW: [],  // black pieces taken by white
+    capB: [],  // white pieces taken by black
+    lastFr: null, lastTo: null,
+    mode, difficulty: diff,
+    thinking: false,
+  };
+}
+
+function newGame() {
+  const diff=document.getElementById('diff').value;
+  gs=initGS(gs.mode, diff);
+  pendingPromo=null;
+  render();
+}
+
+function setMode(m) {
+  gs.mode=m;
+  document.getElementById('btn2p').classList.toggle('active',m==='2p');
+  document.getElementById('btnComp').classList.toggle('active',m==='computer');
+  document.getElementById('diff').style.display=m==='computer'?'inline-block':'none';
+  newGame();
+}
+
+// ── MOVE HANDLING ──────────────────────────────────────────────
+function cellClick(r, c) {
+  if(gs.over||gs.thinking)return;
+  if(gs.mode==='computer'&&gs.turn==='b')return;
+
+  const p=gs.board[r][c];
+
+  // If piece of current turn is clicked
+  if(p&&p.c===gs.turn){
+    if(gs.sel&&gs.sel[0]===r&&gs.sel[1]===c){gs.sel=null;gs.lm=[];}
+    else{gs.sel=[r,c];gs.lm=legalMoves(gs.board,r,c,gs.sv);}
+    render();return;
+  }
+
+  // If a piece is selected and the click is a legal target
+  if(gs.sel){
+    const[sr,sc]=gs.sel;
+    const isLegal=gs.lm.some(([lr,lc])=>lr===r&&lc===c);
+    if(!isLegal){
+      gs.sel=null;gs.lm=[];render();return;
+    }
+    const movingPiece=gs.board[sr][sc];
+    const isPromotion=movingPiece.t==='P'&&((movingPiece.c==='w'&&r===0)||(movingPiece.c==='b'&&r===7));
+    if(isPromotion&&gs.mode==='2p'){
+      pendingPromo={fr:sr,fc:sc,tr:r,tc:c};
+      document.getElementById('promo-modal').classList.add('show');
+      return;
+    }
+    finalize(sr,sc,r,c,'Q');
+  }
+}
+
+function choosePromo(type) {
+  document.getElementById('promo-modal').classList.remove('show');
+  if(!pendingPromo)return;
+  const{fr,fc,tr,tc}=pendingPromo;
+  pendingPromo=null;
+  finalize(fr,fc,tr,tc,type);
+}
+
+function finalize(fr, fc, tr, tc, promo) {
+  const p=gs.board[fr][fc];
+  const captured=gs.board[tr][tc];
+  // En passant capture
+  let epCap=null;
+  if(p.t==='P'&&tc!==fc&&!gs.board[tr][tc]){
+    const capRow=p.c==='w'?tr+1:tr-1;
+    epCap=gs.board[capRow][tc];
+  }
+
+  const nb=applyMv(gs.board,fr,fc,tr,tc,gs.sv,promo);
+  const nsv=nextSV(gs.board,gs.sv,fr,fc,tr,tc);
+  const nextTurn=gs.turn==='w'?'b':'w';
+
+  // Track captures
+  const capW=[...gs.capW], capB=[...gs.capB];
+  if(captured){gs.turn==='w'?capW.push(captured):capB.push(captured);}
+  if(epCap){gs.turn==='w'?capW.push(epCap):capB.push(epCap);}
+
+  // Check for game over
+  const oppMoves=allLegal(nb,nextTurn,nsv);
+  let over=null,winner=null;
+  if(!oppMoves.length){
+    const kp=kingPos(nb,nextTurn);
+    if(kp&&attacked(nb,kp[0],kp[1],gs.turn)){over='checkmate';winner=gs.turn;}
+    else over='stalemate';
+  }
+
+  gs={...gs, board:nb, sv:nsv, turn:nextTurn, sel:null, lm:[], capW, capB, lastFr:[fr,fc], lastTo:[tr,tc], over, winner, thinking:false};
+  render();
+
+  if(!over&&gs.mode==='computer'&&gs.turn==='b'){
+    gs.thinking=true;render();
+    setTimeout(()=>{
+      const m=bestMove(gs.board,'b',gs.sv,gs.difficulty);
+      if(m){const[a,b,c,d]=m;finalize(a,b,c,d,'Q');}
+    },50);
+  }
+}
+
+// ── RENDER ─────────────────────────────────────────────────────
+function render() {
+  renderBoard();
+  renderCap();
+  renderStatus();
+}
+
+function renderBoard() {
+  const boardEl=document.getElementById('board');
+  boardEl.innerHTML='';
+  const selSet=gs.sel?new Set(gs.lm.map(([r,c])=>`${r},${c}`)):new Set();
+  const kp=kingPos(gs.board,gs.turn);
+  const inCheck=!gs.over&&kp&&attacked(gs.board,kp[0],kp[1],gs.turn==='w'?'b':'w');
+
+  for(let r=0;r<8;r++){
+    for(let c=0;c<8;c++){
+      const cell=document.createElement('div');
+      const light=(r+c)%2===0;
+      cell.className='cell '+(light?'lt':'dk');
+      // Highlights
+      if(gs.sel&&gs.sel[0]===r&&gs.sel[1]===c)cell.classList.add('sel');
+      if(gs.lastFr&&gs.lastFr[0]===r&&gs.lastFr[1]===c)cell.classList.add('last-a');
+      if(gs.lastTo&&gs.lastTo[0]===r&&gs.lastTo[1]===c)cell.classList.add('last-b');
+      if(inCheck&&kp[0]===r&&kp[1]===c)cell.classList.add('in-chk');
+      if(selSet.has(`${r},${c}`)){
+        cell.classList.add(gs.board[r][c]?'lm-cap':'lm-empty');
+      }
+
+      const p=gs.board[r][c];
+      if(p){
+        const div=document.createElement('div');
+        div.className=`piece ${p.c}`;
+        div.innerHTML=`<div class="pname">${p.n}</div><div class="prole">${p.r}</div>`;
+        // Tooltip
+        div.addEventListener('mouseenter',e=>{showTip(e,p);});
+        div.addEventListener('mouseleave',()=>hideTip());
+        cell.appendChild(div);
+      }
+      cell.addEventListener('click',()=>cellClick(r,c));
+      boardEl.appendChild(cell);
+    }
+  }
+
+  // Rank labels
+  const rankEl=document.getElementById('ranks');
+  rankEl.innerHTML='';
+  for(let r=0;r<8;r++){const d=document.createElement('div');d.className='rank-lbl';d.textContent=8-r;rankEl.appendChild(d);}
+  // File labels
+  const fileEl=document.getElementById('files');
+  fileEl.innerHTML='';
+  for(let c=0;c<8;c++){const d=document.createElement('div');d.className='file-lbl';d.textContent=String.fromCharCode(97+c);fileEl.appendChild(d);}
+}
+
+function renderCap() {
+  const wEl=document.getElementById('capW');
+  const bEl=document.getElementById('capB');
+  wEl.innerHTML='<span class="cap-label">Villains taken:</span>';
+  bEl.innerHTML='<span class="cap-label">Heroes fallen:</span>';
+  for(const p of gs.capW){const s=document.createElement('span');s.className='cap-piece b';s.textContent=p.n;wEl.appendChild(s);}
+  for(const p of gs.capB){const s=document.createElement('span');s.className='cap-piece w';s.textContent=p.n;bEl.appendChild(s);}
+}
+
+function renderStatus() {
+  const el=document.getElementById('status');
+  el.className='status';
+  if(gs.thinking){el.classList.add('thinking');el.textContent='The villains are scheming…';return;}
+  if(gs.over==='checkmate'){el.classList.add('over');el.textContent=gs.winner==='w'?'Checkmate! Heroes triumph! ♟':'Checkmate! Darkness prevails! ♜';return;}
+  if(gs.over==='stalemate'){el.classList.add('over');el.textContent='Stalemate — a fateful draw!';return;}
+  const kp=kingPos(gs.board,gs.turn);
+  const opp=gs.turn==='w'?'b':'w';
+  const check=kp&&attacked(gs.board,kp[0],kp[1],opp);
+  if(check){el.classList.add('chk');el.textContent=(gs.turn==='w'?'Mr. Darcy is in peril! ⚠':'Dracula is threatened! ⚠');return;}
+  el.textContent=gs.turn==='w'?'White\'s turn — Heroes advance!':'Black\'s turn — Villains lurk…';
+}
+
+// Tooltip
+function showTip(e, p) {
+  const books = {
+    'Mr. Darcy':'Pride & Prejudice (Austen, 1813)',
+    'E. Bennet':'Pride & Prejudice (Austen, 1813)',
+    'Jane Eyre':'Jane Eyre (C. Brontë, 1847)',
+    'Holmes':'The Adventures of Sherlock Holmes (Doyle, 1887)',
+    'Dr. Watson':'A Study in Scarlet (Doyle, 1887)',
+    'Pip':'Great Expectations (Dickens, 1861)',
+    'Oliver':'Oliver Twist (Dickens, 1838)',
+    'Carton':'A Tale of Two Cities (Dickens, 1859)',
+    'Tiny Tim':'A Christmas Carol (Dickens, 1843)',
+    'Sam Weller':'The Pickwick Papers (Dickens, 1836)',
+    'Agnes':'David Copperfield (Dickens, 1850)',
+    'Anne Elliot':'Persuasion (Austen, 1817)',
+    'Mina Harker':'Dracula (Stoker, 1897)',
+    'Jim Hawkins':'Treasure Island (Stevenson, 1883)',
+    'David C.':'David Copperfield (Dickens, 1850)',
+    'Estella':'Great Expectations (Dickens, 1861)',
+    'Dracula':'Dracula (Stoker, 1897)',
+    'Lady Audley':'Lady Audley\'s Secret (Braddon, 1862)',
+    'Mr. Hyde':'Strange Case of Dr Jekyll and Mr Hyde (Stevenson, 1886)',
+    'Bill Sikes':'Oliver Twist (Dickens, 1838)',
+    'Moriarty':'The Final Problem (Doyle, 1893)',
+    'Dorian Gray':'The Picture of Dorian Gray (Wilde, 1890)',
+    'Fagin':'Oliver Twist (Dickens, 1838)',
+    'Heathcliff':'Wuthering Heights (E. Brontë, 1847)',
+    'Uriah Heep':'David Copperfield (Dickens, 1850)',
+    'Steerforth':'David Copperfield (Dickens, 1850)',
+    'Quilp':'The Old Curiosity Shop (Dickens, 1841)',
+    'Drummle':'Great Expectations (Dickens, 1861)',
+    'Magwitch':'Great Expectations (Dickens, 1861)',
+    'L.J. Silver':'Treasure Island (Stevenson, 1883)',
+    'Fosco':'The Woman in White (Collins, 1859)',
+    'Varney':'Varney the Vampire (Rymer, 1847)',
+  };
+  const tip=document.getElementById('tip');
+  tip.textContent=`${p.n} — ${books[p.n]||'Victorian Literature'}`;
+  tip.style.display='block';
+  moveTip(e);
+}
+function moveTip(e){const t=document.getElementById('tip');t.style.left=(e.clientX+12)+'px';t.style.top=(e.clientY-28)+'px';}
+function hideTip(){document.getElementById('tip').style.display='none';}
+document.addEventListener('mousemove',e=>{if(document.getElementById('tip').style.display==='block')moveTip(e);});
+
+// ── INIT ───────────────────────────────────────────────────────
+render();
+</script>
+</body>
+</html>
